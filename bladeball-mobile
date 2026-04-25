@@ -1,0 +1,99 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local UserInputService = game:GetService("UserInputService")
+
+local Player = Players.LocalPlayer
+local Parried = false
+local AutoParryEnabled = true  -- Always starts enabled (especially for mobile)
+
+-- 🔹 Basic Optimizer (helps on mobile too)
+pcall(function()
+    settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+    local lighting = game:GetService("Lighting")
+    lighting.GlobalShadows = false
+    lighting.FogEnd = 1e10
+end)
+
+-- 🔹 Loader Notification
+pcall(function()
+    game.StarterGui:SetCore("SendNotification", {
+        Title = "Blade Ball Mobile",
+        Text = "Auto Parry ENABLED\n(Works on Mobile + PC)",
+        Duration = 5
+    })
+end)
+
+-- Auto detect if mobile and confirm it's enabled
+local function IsMobile()
+    return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+if IsMobile() then
+    print("Mobile device detected - Auto Parry running")
+else
+    print("PC detected - Auto Parry running (no key needed)")
+end
+
+local function GetRealBall()
+    local ballsFolder = workspace:FindFirstChild("Balls")
+    if not ballsFolder then return nil end
+    
+    for _, ball in ipairs(ballsFolder:GetChildren()) do
+        if ball:IsA("Part") and ball:GetAttribute("realBall") == true then
+            return ball
+        end
+    end
+    return nil
+end
+
+-- Reset when new ball spawns
+workspace.Balls.ChildAdded:Connect(function()
+    task.wait(0.1)
+    Parried = false
+end)
+
+RunService.PreSimulation:Connect(function()
+    if not AutoParryEnabled then return end
+    
+    local ball = GetRealBall()
+    if not ball then return end
+    
+    local character = Player.Character
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+    
+    local hrp = character.HumanoidRootPart
+    local distance = (hrp.Position - ball.Position).Magnitude
+    
+    -- Get velocity (supports zoomies)
+    local velocity = 0
+    if ball:FindFirstChild("zoomies") and ball.zoomies:FindFirstChild("VectorVelocity") then
+        velocity = ball.zoomies.VectorVelocity.Magnitude
+    else
+        velocity = ball.Velocity.Magnitude
+    end
+    
+    if velocity < 40 then return end
+    
+    local target = ball:GetAttribute("target")
+    if target ~= Player.Name then
+        Parried = false
+        return
+    end
+    
+    -- Improved timing for 2026 balls (curves + speed)
+    local timeToImpact = distance / (velocity + 8)
+    
+    if not Parried and timeToImpact <= 0.48 and timeToImpact > 0.05 then
+        -- Simulate mouse click for parry (works on both PC and Mobile executors)
+        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+        task.wait(0.011)
+        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+        
+        Parried = true
+        
+        task.delay(0.45, function()
+            Parried = false
+        end)
+    end
+end)
